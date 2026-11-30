@@ -40,9 +40,27 @@ jobs:
           if-no-files-found: error
           overwrite: false
 
+  privacy-fixture:
+    name: Terraform privacy fixture (no AWS)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.14.3
+          terraform_wrapper: false
+      - name: Verify fictional prior and current inputs do not leak
+        shell: bash
+        run: bash scripts/test-terraform-private-dev.sh
+
   plan:
     name: Protected dev state plan
-    needs: build-plan-inputs
+    needs: [build-plan-inputs, privacy-fixture]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment: dev-plan
@@ -82,11 +100,22 @@ jobs:
       - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
           terraform_version: 1.14.3
+          terraform_wrapper: false
+      - name: Require protected dev alert input
+        shell: bash
+        env:
+          PROTECTED_BUDGET_ALERT_EMAIL: ${{ secrets.BUDGET_ALERT_EMAIL }}
+        run: |
+          if [[ -z "$PROTECTED_BUDGET_ALERT_EMAIL" ]]; then
+            echo "::error::Protected dev alert input is not configured."
+            exit 1
+          fi
       - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
         with:
           role-to-assume: ${{ vars.AWS_PLAN_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
-      - name: Plan from protected state without AWS refresh
+      - name: Terraform dev protected plan
+        shell: bash
         env:
           TF_IN_AUTOMATION: "true"
           TF_VAR_church_display_name: ${{ vars.CHURCH_DISPLAY_NAME }}
@@ -96,26 +125,15 @@ jobs:
           TF_VAR_ses_sender_domain: ${{ vars.SES_SENDER_DOMAIN }}
           TF_VAR_ses_use_domain_identity: ${{ vars.SES_USE_DOMAIN_IDENTITY || 'false' }}
           TF_VAR_ses_manage_sender_identity: ${{ vars.SES_MANAGE_SENDER_IDENTITY || 'true' }}
-          TF_VAR_budget_alert_email: ${{ vars.BUDGET_ALERT_EMAIL }}
+          TF_VAR_budget_alert_email: ${{ secrets.BUDGET_ALERT_EMAIL }}
           TF_VAR_github_repository: ${{ github.repository }}
           TF_VAR_custom_domain_name: ${{ vars.CUSTOM_DOMAIN_NAME }}
           TF_VAR_route53_zone_id: ${{ vars.ROUTE53_ZONE_ID }}
+          GIS_TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+          GIS_TF_AWS_REGION: ${{ vars.AWS_REGION }}
+          GIS_TF_STATE_KMS_KEY_ARN: ${{ vars.TF_STATE_KMS_KEY_ARN }}
         run: |
-          terraform -chdir=infra/environments/dev init -input=false \
-            -backend-config=bucket=${{ vars.TF_STATE_BUCKET }} \
-            -backend-config=key=dev/terraform.tfstate \
-            -backend-config=region=${{ vars.AWS_REGION }} \
-            -backend-config=kms_key_id=${{ vars.TF_STATE_KMS_KEY_ARN }}
-          terraform -chdir=infra/environments/dev plan -refresh=false -lock=false -input=false -out=tfplan
-          terraform -chdir=infra/environments/dev show -json tfplan |
-            jq '{changes: [.resource_changes[]? | {address, actions: .change.actions}]}' \
-              > infra/environments/dev/plan-summary.json
-          {
-            echo '### Terraform dev plan (resource addresses/actions only)'
-            echo '```json'
-            cat infra/environments/dev/plan-summary.json
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+          bash scripts/terraform-private-dev.sh preview "$GIS_TF_STATE_BUCKET" "$GIS_TF_AWS_REGION" "$GIS_TF_STATE_KMS_KEY_ARN" dev
 
   result:
     name: dev-plan
