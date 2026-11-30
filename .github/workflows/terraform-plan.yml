@@ -101,15 +101,6 @@ jobs:
         with:
           terraform_version: 1.14.3
           terraform_wrapper: false
-      - name: Require protected dev alert input
-        shell: bash
-        env:
-          PROTECTED_BUDGET_ALERT_EMAIL: ${{ secrets.BUDGET_ALERT_EMAIL }}
-        run: |
-          if [[ -z "$PROTECTED_BUDGET_ALERT_EMAIL" ]]; then
-            echo "::error::Protected dev alert input is not configured."
-            exit 1
-          fi
       - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
         with:
           role-to-assume: ${{ vars.AWS_PLAN_ROLE_ARN }}
@@ -125,7 +116,6 @@ jobs:
           TF_VAR_ses_sender_domain: ${{ vars.SES_SENDER_DOMAIN }}
           TF_VAR_ses_use_domain_identity: ${{ vars.SES_USE_DOMAIN_IDENTITY || 'false' }}
           TF_VAR_ses_manage_sender_identity: ${{ vars.SES_MANAGE_SENDER_IDENTITY || 'true' }}
-          TF_VAR_budget_alert_email: ${{ secrets.BUDGET_ALERT_EMAIL }}
           TF_VAR_github_repository: ${{ github.repository }}
           TF_VAR_custom_domain_name: ${{ vars.CUSTOM_DOMAIN_NAME }}
           TF_VAR_route53_zone_id: ${{ vars.ROUTE53_ZONE_ID }}

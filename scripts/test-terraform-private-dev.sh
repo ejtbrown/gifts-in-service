@@ -38,9 +38,29 @@ jq -e --arg old "$old" --arg new "$new" '
   (.resource_changes | length) == 1 and .resource_changes[0].change.before.input == $old
    and .resource_changes[0].change.after.input == $new and .resource_changes[0].change.actions == ["update"]
 ' fixture.json >/dev/null 2>&1 || fail reference-assertion
+# Only the no-plan-argument state read is synthesized. All init/plan/apply
+# operations and the prior-value check use the real, pinned Terraform engine.
+REAL_TERRAFORM=$(command -v terraform) || fail locate-terraform
+export REAL_TERRAFORM
+export FIXTURE_METADATA="$workspace/fake-dev-terraform-state.json"
+cat > "$FIXTURE_METADATA" <<'FIXTURE_STATE'
+{"format_version":"1.0","values":{"root_module":{"child_modules":[{"address":"module.application","child_modules":[{"address":"module.application.module.observability","resources":[{"address":"module.application.module.observability.aws_sns_topic.alarms","type":"aws_sns_topic","values":{"arn":"arn:aws:sns:us-east-1:000000000000:gis-dev-alarms","name":"gis-dev-alarms"}},{"address":"module.application.module.observability.aws_sns_topic_subscription.email","type":"aws_sns_topic_subscription","values":{"endpoint":"fictional-new@fixture.invalid","topic_arn":"arn:aws:sns:us-east-1:000000000000:gis-dev-alarms","protocol":"email","pending_confirmation":false,"id":"arn:aws:sns:us-east-1:000000000000:gis-dev-alarms:example"}},{"address":"module.application.module.observability.aws_budgets_budget.monthly","type":"aws_budgets_budget","values":{"name":"gis-dev-monthly","notification":[{"notification_type":"FORECASTED","comparison_operator":"GREATER_THAN","threshold":80,"threshold_type":"PERCENTAGE","subscriber_email_addresses":["fictional-new@fixture.invalid"]}]}}]}]}]}}}
+FIXTURE_STATE
+mkdir "$workspace/bin" || fail setup
+cat > "$workspace/bin/terraform" <<'TERRAFORM_SHIM'
+#!/usr/bin/env bash
+set -eu
+if [[ $# == 3 && "$2" == show && "$3" == -json ]]; then
+  [[ -z "${TF_VAR_budget_alert_email+x}" ]] || exit 22
+  cat "$FIXTURE_METADATA"
+else
+  exec "$REAL_TERRAFORM" "$@"
+fi
+TERRAFORM_SHIM
+chmod 700 "$workspace/bin/terraform" || fail setup
 for mode in preview deploy; do
   : > "$workspace/summary"
-  RUNNER_TEMP="$workspace/private-runner" GITHUB_STEP_SUMMARY="$workspace/summary" \
+  PATH="$workspace/bin:$PATH" RUNNER_TEMP="$workspace/private-runner" GITHUB_STEP_SUMMARY="$workspace/summary" \
     bash "$script" "$mode" fixture-bucket us-east-1 fixture-kms dev > "$mode.out" 2> "$mode.err" || fail "$mode-run"
   grep -q "Terraform $mode succeeded." "$mode.out" || fail "$mode-exit"
   tail -n +3 "$workspace/summary" | jq -e '.update == 1 and .delete == 0 and .replace == 0 and .alert_writes == 0' >/dev/null 2>&1 || fail "$mode-summary"
