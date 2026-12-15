@@ -42,6 +42,40 @@ const email: EmailAdapter = {
 };
 
 describe("deployed API surfaces", () => {
+  it("sets security headers on successful and missing routes", async () => {
+    const app = await buildApp({
+      surface: "public",
+      config,
+      executor,
+      email,
+      ai: new FakeAiAdapter(),
+    });
+    try {
+      for (const [url, status] of [
+        ["/api/config", 200],
+        ["/api/missing", 404],
+      ] as const) {
+        const response = await app.inject({ method: "GET", url });
+        expect(response.statusCode).toBe(status);
+        expect(response.headers).toMatchObject({
+          "referrer-policy": "no-referrer",
+          "x-content-type-options": "nosniff",
+          "x-frame-options": "SAMEORIGIN",
+        });
+        expect(response.headers["content-security-policy"]?.split(";")).toEqual(
+          expect.arrayContaining([
+            "default-src 'none'",
+            "frame-ancestors 'none'",
+            "base-uri 'none'",
+            "form-action 'self'",
+          ]),
+        );
+      }
+    } finally {
+      await app.close();
+    }
+  });
+
   it("does not expose staff handlers from the public application", async () => {
     const app = await buildApp({
       surface: "public",

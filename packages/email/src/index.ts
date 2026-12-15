@@ -79,8 +79,13 @@ export class SesEmailAdapter implements EmailAdapter {
   readonly #from: string;
   readonly #configurationSet: string;
 
-  constructor(region: string, from: string, configurationSet: string) {
-    this.#client = new SESv2Client({ region, maxAttempts: 3 });
+  constructor(
+    region: string,
+    from: string,
+    configurationSet: string,
+    client = new SESv2Client({ region, maxAttempts: 3 }),
+  ) {
+    this.#client = client;
     this.#from = from;
     this.#configurationSet = configurationSet;
   }

@@ -16,7 +16,7 @@ function literal(value: string): string {
   return `'${value.replaceAll("'", "''")}'`;
 }
 
-async function readDatabaseSecret(
+export async function readDatabaseSecret(
   client: SecretsManagerClient,
   secretId: string,
 ): Promise<DatabaseSecret> {
