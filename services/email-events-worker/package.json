@@ -10,10 +10,10 @@
   "dependencies": {
     "@gis/db": "workspace:*",
     "@gis/shared": "workspace:*",
-    "zod": "4.4.3"
+    "zod": "4.6.7"
   },
   "devDependencies": {
-    "@types/aws-lambda": "8.10.162",
-    "typescript": "5.9.2"
+    "@types/aws-lambda": "8.10.164",
+    "typescript": "5.9.3"
   }
 }

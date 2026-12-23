@@ -8,10 +8,10 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@fastify/aws-lambda": "6.4.1",
+    "@fastify/aws-lambda": "6.4.2",
     "@gis/public-api": "workspace:*"
   },
   "devDependencies": {
-    "typescript": "5.9.2"
+    "typescript": "5.9.3"
   }
 }

@@ -11,12 +11,12 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@aws-sdk/client-rds-data": "3.1103.0",
+    "@aws-sdk/client-rds-data": "3.1189.0",
     "@gis/shared": "workspace:*",
-    "pg": "8.22.0"
+    "pg": "8.23.1"
   },
   "devDependencies": {
-    "@types/pg": "8.20.3",
-    "typescript": "5.9.2"
+    "@types/pg": "8.23.1",
+    "typescript": "5.9.3"
   }
 }

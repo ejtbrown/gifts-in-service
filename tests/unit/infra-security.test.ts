@@ -5,15 +5,106 @@ import { describe, expect, it } from "vitest";
 const repositoryRoot = resolve(import.meta.dirname, "../..");
 
 describe("infrastructure security invariants", () => {
+  it("overrides vulnerable transitive releases", async () => {
+    const workspace = await readFile(
+      resolve(repositoryRoot, "pnpm-workspace.yaml"),
+      "utf8",
+    );
+
+    expect(workspace).toContain('"fast-uri@^3.0.0": 3.1.9');
+    expect(workspace).toContain('"fast-uri@^4.0.0": 4.2.3');
+    expect(workspace).toContain('"ip-address@^10.2.0": 10.7.4');
+  });
+
+  it("keeps CodeQL actions on one immutable release", async () => {
+    const [workflow, dependabot] = await Promise.all([
+      readFile(resolve(repositoryRoot, ".github/workflows/codeql.yml"), "utf8"),
+      readFile(resolve(repositoryRoot, ".github/dependabot.yml"), "utf8"),
+    ]);
+    const actionPins = [
+      ...workflow.matchAll(
+        /github\/codeql-action\/(?:init|analyze)@([a-f0-9]{40})/gu,
+      ),
+    ].map((match) => match[1]);
+
+    expect(actionPins).toHaveLength(2);
+    expect(new Set(actionPins)).toHaveLength(1);
+    expect(dependabot).toContain('patterns: ["github/codeql-action/*"]');
+  });
+
   it("requires the modern TLS policy on custom certificates", async () => {
+    const [edge, application, deployWorkflow] = await Promise.all([
+      readFile(
+        resolve(repositoryRoot, "infra/modules/storage-edge/main.tf"),
+        "utf8",
+      ),
+      readFile(
+        resolve(repositoryRoot, "infra/modules/application/main.tf"),
+        "utf8",
+      ),
+      readFile(resolve(repositoryRoot, ".github/workflows/ci.yml"), "utf8"),
+    ]);
+
+    expect(edge).toContain(
+      'var.custom_domain_name == "" ? "TLSv1" : "TLSv1.2_2021"',
+    );
+    expect(application).toContain(
+      "aws_acm_certificate_validation.custom[0].certificate_arn",
+    );
+    expect(application).toMatch(
+      /resource "aws_route53_record" "custom_ipv6"[\s\S]*?type\s+=\s+"AAAA"/u,
+    );
+    expect(deployWorkflow).toContain(
+      "TF_VAR_custom_domain_name: ${{ vars.CUSTOM_DOMAIN_NAME }}",
+    );
+    expect(deployWorkflow).toContain(
+      "TF_VAR_route53_zone_id: ${{ vars.ROUTE53_ZONE_ID }}",
+    );
+  });
+
+  it("keeps deploy authority on Dev pushes and PR checks credential-free", async () => {
+    const [ci, plan, promotion] = await Promise.all([
+      readFile(resolve(repositoryRoot, ".github/workflows/ci.yml"), "utf8"),
+      readFile(
+        resolve(repositoryRoot, ".github/workflows/terraform-plan.yml"),
+        "utf8",
+      ),
+      readFile(
+        resolve(repositoryRoot, ".github/workflows/promotion-policy.yml"),
+        "utf8",
+      ),
+    ]);
+    expect(ci).toContain(
+      "if: github.event_name == 'push' && github.ref == 'refs/heads/dev'",
+    );
+    expect(ci).toContain("name: dev");
+    expect(ci).toContain("bash scripts/terraform-private-dev.sh deploy");
+    expect(ci).toContain("apps/web/dist/deployment.json");
+    expect(ci).toContain("/deployment.json");
+    expect(ci).not.toContain("name: prod");
+    expect(ci).not.toContain("--production");
+    expect(plan).toContain("name: dev-plan");
+    expect(plan).toContain("scripts/test-terraform-private-dev.sh");
+    expect(plan).not.toContain("id-token: write");
+    expect(plan).not.toContain("environment: dev-plan");
+    expect(plan).not.toContain("configure-aws-credentials");
+    expect(promotion).toContain("dev) ;;");
+    expect(promotion).not.toContain("dependabot/*");
+    expect(promotion).not.toContain("hotfix/*");
+  });
+
+  it("keeps SPA routing separate from API errors and canonicalizes the viewer host", async () => {
     const edge = await readFile(
       resolve(repositoryRoot, "infra/modules/storage-edge/main.tf"),
       "utf8",
     );
 
     expect(edge).toContain(
-      'var.custom_domain_name == "" ? "TLSv1" : "TLSv1.2_2021"',
+      'resource "aws_cloudfront_function" "viewer_request"',
     );
+    expect(edge.match(/function_association \{/gu)).toHaveLength(2);
+    expect(edge).not.toContain("custom_error_response");
+    expect(edge).toContain("viewer-request.js.tftpl");
   });
 
   it("fails production planning without a custom domain and managed DNS zone", async () => {

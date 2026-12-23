@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   GROUP_PERMISSIONS,
+  ROLE_SAFETY_PROFILE_STATEMENTS,
   deterministicSearchExplanation,
   relevanceWithProfileLimitations,
   rerankerOutputSchema,
@@ -110,6 +111,67 @@ describe("grounded hybrid search", () => {
     });
   });
 
+  it("never presents a member as a match for an activity they ruled out", () => {
+    const excluded = deterministicSearchExplanation({
+      query: "infant care volunteer",
+      exactTerms: ["infant care"],
+      approvedText:
+        "They do not want to be considered for infant care. They can organize occasional community events.",
+      lexicalRank: 1,
+      vectorRank: 1,
+      fuzzyRank: null,
+    });
+    expect(excluded).toMatchObject({
+      relevance: "LOW",
+      hasRelevantExclusion: true,
+    });
+    expect(relevanceWithProfileLimitations("HIGH", excluded)).toBe("LOW");
+    expect(excluded.reason).toContain("not a match");
+    expect(excluded.cautions).toContain(
+      "The member ruled out this activity; do not treat this result as a possible placement.",
+    );
+
+    const discussFirst = deterministicSearchExplanation({
+      query: "infant care volunteer",
+      exactTerms: ["infant care"],
+      approvedText:
+        "Before considering them for infant care, staff should discuss the activity's objective requirements and fit with the member.",
+      lexicalRank: 1,
+      vectorRank: 1,
+      fuzzyRank: null,
+    });
+    expect(discussFirst).toMatchObject({
+      relevance: "MEDIUM",
+      hasRelevantLimitation: true,
+      hasRelevantExclusion: false,
+    });
+  });
+
+  it("caps every match when the approved profile requires general role-safety review", () => {
+    const explanation = deterministicSearchExplanation({
+      query: "flower arranging volunteer",
+      exactTerms: ["flower arranging"],
+      approvedText: `This volunteer has ten years of flower arranging experience. ${ROLE_SAFETY_PROFILE_STATEMENTS.GENERAL_ROLE_SAFETY}`,
+      lexicalRank: 1,
+      vectorRank: 1,
+      fuzzyRank: null,
+    });
+
+    expect(explanation).toMatchObject({
+      relevance: "MEDIUM",
+      hasRelevantLimitation: true,
+      hasRoleSafetyCaution: true,
+    });
+    expect(explanation.evidence).toContain(
+      ROLE_SAFETY_PROFILE_STATEMENTS.GENERAL_ROLE_SAFETY,
+    );
+    expect(explanation.reason).toContain("before any placement");
+    expect(explanation.cautions.join(" ")).toContain(
+      "do not characterize the member as cleared or safe",
+    );
+    expect(relevanceWithProfileLimitations("HIGH", explanation)).toBe("MEDIUM");
+  });
+
   it("bounds reranked search results to the top ten candidates", () => {
     const result = (index: number) => ({
       candidate_id: `10000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
@@ -205,6 +267,12 @@ describe("sanitized logging", () => {
     ).toBe(true);
     expect(
       containsForbiddenLogField({ conversation_memory: { closedTopics: [] } }),
+    ).toBe(true);
+    expect(
+      containsForbiddenLogField({ roleSafetyConcerns: ["INFANT_CARE"] }),
+    ).toBe(true);
+    expect(
+      containsForbiddenLogField({ role_safety_concerns: ["INFANT_CARE"] }),
     ).toBe(true);
   });
 

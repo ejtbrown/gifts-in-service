@@ -20,6 +20,8 @@
     "test": "vitest run --project unit",
     "test:integration": "bash -c 'set -a; source .env.example; set +a; pnpm db:migrate && pnpm db:seed && vitest run --project integration'",
     "test:e2e": "playwright test",
+    "test:smoke": "playwright test --grep @smoke",
+    "test:smoke:deployment": "tsx scripts/deployment-smoke.ts",
     "test:a11y": "playwright test tests/e2e/accessibility.spec.ts",
     "eval:ai": "vitest run --project ai-eval",
     "db:migrate": "tsx services/migration-runner/src/cli.ts migrate",
@@ -33,20 +35,20 @@
     "audit:sbom": "pnpm sbom --prod --sbom-format cyclonedx --sbom-spec-version 1.6 --sbom-type application --out dist/sbom.cdx.json"
   },
   "devDependencies": {
-    "@axe-core/playwright": "4.12.1",
-    "@eslint/js": "9.34.0",
-    "@playwright/test": "1.62.1",
-    "@types/node": "24.3.0",
-    "@typescript-eslint/eslint-plugin": "8.65.0",
-    "@typescript-eslint/parser": "8.65.0",
-    "concurrently": "10.0.4",
-    "esbuild": "0.28.1",
-    "eslint": "9.34.0",
+    "@axe-core/playwright": "4.14.1",
+    "@eslint/js": "10.0.1",
+    "@playwright/test": "1.65.2",
+    "@types/node": "24.19.4",
+    "@typescript-eslint/eslint-plugin": "8.75.0",
+    "@typescript-eslint/parser": "8.75.0",
+    "concurrently": "10.0.7",
+    "esbuild": "0.28.2",
+    "eslint": "10.16.0",
     "eslint-plugin-react-hooks": "7.1.1",
-    "prettier": "3.9.6",
-    "tsx": "4.23.1",
-    "typescript": "5.9.2",
-    "typescript-eslint": "8.65.0",
-    "vitest": "4.1.10"
+    "prettier": "3.10.2",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.75.0",
+    "vitest": "5.1.2"
   }
 }

@@ -45,7 +45,7 @@ pnpm audit:dependencies
 
 Read [the preflight checklist](docs/preflight-checklist.md) and [initial deployment runbook](docs/runbooks/initial-deployment.md). In summary: bootstrap the encrypted remote-state bucket and GitHub OIDC role, supply reviewed environment variables through a protected GitHub Environment, run the fail-closed production preflight, apply Terraform, migrate the database with the migration role, upload the frontend, and smoke-test the CloudFront URL.
 
-`main` deploys dev through its protected environment; production is manual/approved. Same-repository infrastructure PRs use the separate `dev-plan` environment and read-only state role with refresh disabled. See [repository governance](docs/repository-governance.md).
+Only `dev` deploys automatically through its protected environment; `main` validates the promoted tree without deploying because production does not exist yet. Pull requests run a credential-free Terraform validation and privacy fixture; the guarded real plan/apply runs on protected `dev` after merge. See [repository governance](docs/repository-governance.md).
 
 No custom domain is required initially. Terraform outputs the CloudFront URL and supports a later ACM/Route 53 cutover.
 

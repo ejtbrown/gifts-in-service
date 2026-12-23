@@ -8,15 +8,15 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@aws-sdk/client-secrets-manager": "3.1103.0",
+    "@aws-sdk/client-secrets-manager": "3.1189.0",
     "@gis/ai": "workspace:*",
     "@gis/auth": "workspace:*",
     "@gis/db": "workspace:*",
     "@gis/shared": "workspace:*",
-    "dotenv": "17.4.2"
+    "dotenv": "18.0.10"
   },
   "devDependencies": {
-    "@types/aws-lambda": "8.10.162",
-    "typescript": "5.9.2"
+    "@types/aws-lambda": "8.10.164",
+    "typescript": "5.9.3"
   }
 }
