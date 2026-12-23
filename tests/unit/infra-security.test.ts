@@ -33,7 +33,7 @@ describe("infrastructure security invariants", () => {
   });
 
   it("requires the modern TLS policy on custom certificates", async () => {
-    const [edge, application, planWorkflow] = await Promise.all([
+    const [edge, application, deployWorkflow] = await Promise.all([
       readFile(
         resolve(repositoryRoot, "infra/modules/storage-edge/main.tf"),
         "utf8",
@@ -42,10 +42,7 @@ describe("infrastructure security invariants", () => {
         resolve(repositoryRoot, "infra/modules/application/main.tf"),
         "utf8",
       ),
-      readFile(
-        resolve(repositoryRoot, ".github/workflows/terraform-plan.yml"),
-        "utf8",
-      ),
+      readFile(resolve(repositoryRoot, ".github/workflows/ci.yml"), "utf8"),
     ]);
 
     expect(edge).toContain(
@@ -57,12 +54,43 @@ describe("infrastructure security invariants", () => {
     expect(application).toMatch(
       /resource "aws_route53_record" "custom_ipv6"[\s\S]*?type\s+=\s+"AAAA"/u,
     );
-    expect(planWorkflow).toContain(
+    expect(deployWorkflow).toContain(
       "TF_VAR_custom_domain_name: ${{ vars.CUSTOM_DOMAIN_NAME }}",
     );
-    expect(planWorkflow).toContain(
+    expect(deployWorkflow).toContain(
       "TF_VAR_route53_zone_id: ${{ vars.ROUTE53_ZONE_ID }}",
     );
+  });
+
+  it("keeps deploy authority on Dev pushes and PR checks credential-free", async () => {
+    const [ci, plan, promotion] = await Promise.all([
+      readFile(resolve(repositoryRoot, ".github/workflows/ci.yml"), "utf8"),
+      readFile(
+        resolve(repositoryRoot, ".github/workflows/terraform-plan.yml"),
+        "utf8",
+      ),
+      readFile(
+        resolve(repositoryRoot, ".github/workflows/promotion-policy.yml"),
+        "utf8",
+      ),
+    ]);
+    expect(ci).toContain(
+      "if: github.event_name == 'push' && github.ref == 'refs/heads/dev'",
+    );
+    expect(ci).toContain("name: dev");
+    expect(ci).toContain("bash scripts/terraform-private-dev.sh deploy");
+    expect(ci).toContain("apps/web/dist/deployment.json");
+    expect(ci).toContain("/deployment.json");
+    expect(ci).not.toContain("name: prod");
+    expect(ci).not.toContain("--production");
+    expect(plan).toContain("name: dev-plan");
+    expect(plan).toContain("scripts/test-terraform-private-dev.sh");
+    expect(plan).not.toContain("id-token: write");
+    expect(plan).not.toContain("environment: dev-plan");
+    expect(plan).not.toContain("configure-aws-credentials");
+    expect(promotion).toContain("dev) ;;");
+    expect(promotion).not.toContain("dependabot/*");
+    expect(promotion).not.toContain("hotfix/*");
   });
 
   it("keeps SPA routing separate from API errors and canonicalizes the viewer host", async () => {

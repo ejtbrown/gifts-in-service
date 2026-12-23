@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted.
+Accepted; the original production activation plan below is superseded for the current Dev-only rollout by [repository governance](../repository-governance.md). Until production exists, `main` is validation-only, promotions come only from `dev`, and PR Terraform checks never receive AWS credentials.
 
 ## Context
 
